@@ -23,10 +23,12 @@ class SimulationManager:
         self.surf_path = pygame.Surface((self.tile_size, self.tile_size), pygame.SRCALPHA)
         self.surf_path.fill((155, 89, 182, 180))
 
-    def start(self, algo_func, grid, start_node, goal_node):
-        """Khởi tạo thuật toán và xóa cache."""
-        self.algo_gen = algo_func(grid, start_node, goal_node)
-        self.current = None # [MỚI]: Reset lại biến current khi bắt đầu vòng mới
+    def start(self, algo_func, *args, **kwargs):
+        """Khởi tạo thuật toán và xóa cache. Hỗ trợ đa dạng tham số đầu vào."""
+        # Truyền toàn bộ tham số nhận được vào thẳng hàm thuật toán
+        self.algo_gen = algo_func(*args, **kwargs) 
+        
+        self.current = None # Reset lại biến current khi bắt đầu vòng mới
         self.visited.clear()
         self.frontier.clear()
         self.path.clear()

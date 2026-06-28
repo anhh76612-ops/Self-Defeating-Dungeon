@@ -2,3 +2,4 @@ pygame-ce
 pygame_gui
 numpy
 pytest
+pygame-tiled-parser

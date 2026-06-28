@@ -1,6 +1,7 @@
 """
 📄 src/ui/scenes/game_scene/renderer.py
-* Cập nhật: Tích hợp Sandwich Rendering (Vẽ 3 lớp) để Hero đi vào sau mái nhà/bức tường.
+* Cập nhật: Tích hợp Sandwich Rendering (Vẽ 3 lớp).
+* Cập nhật: Vẽ bẫy mìn đen ngầu lên world_surface.
 """
 import pygame
 import random
@@ -68,20 +69,52 @@ class GameRenderer:
         world_surface = pygame.Surface((scene.map_pixel_w, scene.map_pixel_h))
         world_surface.fill((30, 30, 35))
 
-        # 2. VẼ LỚP DƯỚI (SANDWICH LỚP 1: Sàn nhà, Vật cản tĩnh, Chân tường)
         scene.game_map.render_bottom(world_surface)
+
+        # ==========================================
+        # [MỚI] CHẾ ĐỘ XEM LỖI: VẼ MÀU ĐỎ VÀO CHỖ BỊ KẸT
+        # ==========================================
+        for y in range(scene.game_map.height):
+            for x in range(scene.game_map.width):
+                # Nếu hệ thống báo ô này KHÔNG THỂ ĐI QUA
+                if not scene.game_map.is_walkable(x, y):
+                    debug_surf = pygame.Surface((scene.tile_size, scene.tile_size), pygame.SRCALPHA)
+                    # Tô màu đỏ mờ (Alpha = 100)
+                    debug_surf.fill((255, 0, 0, 100))
+                    world_surface.blit(debug_surf, (x * scene.tile_size, y * scene.tile_size))
+        # ==========================================
 
         # 3. VẼ LỚP GIỮA (SANDWICH LỚP 2: Goal, Nhân vật, SimManager, Hover)
         if scene.phase_manager.state in ["EXECUTING", "MOVING", "PAUSED", "REWINDING"]:
             scene.sim_manager.draw(world_surface)
 
+        # Vẽ điểm Đích (Goal)
         pygame.draw.rect(world_surface, (231, 76, 60),
                          (scene.goal_pos[0] * scene.tile_size, scene.goal_pos[1] * scene.tile_size, scene.tile_size, scene.tile_size))
 
+        # ==========================================
+        # VẼ BẪY BOM LÊN BẢN ĐỒ
+        # ==========================================
+        if hasattr(scene.game_map, 'traps'):
+            for trap in scene.game_map.traps:
+                if getattr(trap, 'is_active', True):
+                    px = trap.x * scene.tile_size
+                    py = trap.y * scene.tile_size
+                    
+                    # Tự vẽ một quả Mìn Gai màu đen bóng có đèn đỏ
+                    center = (int(px + scene.tile_size/2), int(py + scene.tile_size/2))
+                    pygame.draw.circle(world_surface, (60, 60, 60), center, scene.tile_size // 3)
+                    pygame.draw.circle(world_surface, (255, 50, 50), center, 4)
+
+        # Vẽ Hero & Boss (Không truyền offset vì world_surface là cố định)
         scene.hero.draw(world_surface, offset_x=0, offset_y=0)
+        
+        if hasattr(scene, 'boss'):
+            scene.boss.draw(world_surface, offset_x=0, offset_y=0)
+
         self.draw_hover_preview(world_surface)
 
-        # 4. VẼ LỚP TRÊN CÙNG (SANDWICH LỚP 3: Mái nhà, Cây cối lơ lửng đè lên Hero)
+        # 4. VẼ LỚP TRÊN CÙNG (SANDWICH LỚP 3: Mái nhà đè lên Hero)
         scene.game_map.render_top(world_surface)
 
         # 5. VẼ HIỆU ỨNG KHÓI
@@ -91,7 +124,9 @@ class GameRenderer:
             pygame.draw.circle(temp_surf, (*p['color'], max(0, p['life'])), (int(p['radius']), int(p['radius'])), int(p['radius']))
             world_surface.blit(temp_surf, (p['x'] - p['radius'], p['y'] - p['radius']))
 
-        # Camera & Transform (Giữ nguyên)
+        # ==========================================
+        # CAMERA & SCALING
+        # ==========================================
         zoom = getattr(scene.camera, 'zoom', getattr(scene.camera, 'current_zoom', 1.0))
         scaled_w = int(scene.map_pixel_w * zoom)
         scaled_h = int(scene.map_pixel_h * zoom)
@@ -99,6 +134,7 @@ class GameRenderer:
 
         offset = scene.camera.get_offset() if hasattr(scene.camera, 'get_offset') else scene.camera.offset
         offset = pygame.math.Vector2(offset.x, offset.y)
+        
         if scene.phase_manager.state == "REWINDING":
             jx, jy = VFXManager.get_camera_jitter()
             offset.x += jx

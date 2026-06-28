@@ -6,6 +6,9 @@ from src.algorithms.uninformed import bfs_generator, dfs_generator
 from src.algorithms.informed import astar_generator, greedy_generator, bidirectional_generator, idastar_generator
 from src.algorithms.local_search import hill_climbing, local_beam_search, simulated_annealing
 
+# [MỚI]: Import 4 thuật toán Đối kháng
+from src.algorithms.adversarial import minimax_generator, alpha_beta_generator, expectimax_generator, mcts_generator
+
 ALGORITHM_REGISTRY = {
     # LEVEL 1: Uninformed Search
     "BFS": bfs_generator,
@@ -20,7 +23,13 @@ ALGORITHM_REGISTRY = {
     # LEVEL 3: Local Search
     "HILL_CLIMBING": hill_climbing,
     "SIMULATED_ANNEALING": simulated_annealing,
-    "LOCAL_BEAM": local_beam_search
+    "LOCAL_BEAM": local_beam_search,
+    
+    # [MỚI]: LEVEL 4: Adversarial Search (Đối kháng & May rủi)
+    "MINIMAX": minimax_generator,
+    "ALPHA_BETA": alpha_beta_generator,
+    "EXPECTIMAX": expectimax_generator,
+    "MONTE_CARLO": mcts_generator
 }
 
 def get_algorithm(name: str):

@@ -1,0 +1,20 @@
+{
+    "id": 5,
+    "name": "LEVEL 5: KHU MỎ CHẾT CHÓC",
+    "desc": "Cẩn thận! Boss Tử Thần đã xuất hiện và sàn nhà đầy rẫy bẫy bom.",
+    "algorithms": [
+        "MINIMAX",
+        "ALPHA_BETA",
+        "EXPECTIMAX",
+        "MONTE_CARLO"
+    ],
+    "unlocked_traps": [
+        "WALL",
+        "BOMB"
+    ],
+    "max_rounds": 50,
+    "retries": 3,
+    "ram_max": 500,
+    "cpu_max": 1000,
+    "map_file": "assets/maps/dungeon_map_5.tmx"
+}

@@ -2,12 +2,16 @@
 📄 File: src/core/grid_map/__init__.py
 * Trạng thái: Ổn định (Stable). Tường TMX giữ nguyên bản, Tường Boss dùng Bitmask.
 * Tính năng: Vẫn giữ Sandwich Rendering (3 lớp) để Hero đi sau mái nhà.
+* Cập nhật: Nạp bẫy từ file Tiled JSON/TMJ.
 """
 import pygame
 import os
 from .map_loader import MapLoader
 from .tile_engine import TileEngine, WALL_BASE_GIDS, WALL_ROOF_GIDS
 from .map_controller import MapController
+
+# [MỚI]: Import công cụ đọc bẫy
+from src.algorithms.utils.map_parser import load_clean_map
 
 class GridMap:
     def __init__(self, tmx_filepath: str, scale: int = 2):
@@ -38,6 +42,19 @@ class GridMap:
         self.boss_walls = self.controller.boss_walls
         self.start_points = self.controller.start_points
         self.goal_point = self.controller.goal_point
+
+        # ==========================================
+        # [MỚI]: NẠP DANH SÁCH BẪY (EXPECTIMAX)
+        # ==========================================
+        self.traps = []
+        # Tiled map hỗ trợ cả .tmj (Tiled Map JSON) hoặc .json
+        if tmx_filepath.endswith(".tmx"):
+            try:
+                self.traps = load_clean_map(tmx_filepath)
+                
+                print(f"✅ Đã nạp thành công {len(self.traps)} bẫy từ map!")
+            except Exception as e:
+                print(f"⚠️ Lỗi khi nạp bẫy: {e}")
 
     def is_walkable(self, grid_x: int, grid_y: int) -> bool:
         return self.controller.is_walkable(grid_x, grid_y)
