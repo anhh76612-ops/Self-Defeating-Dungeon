@@ -12,6 +12,9 @@ class GameRenderer:
         self.scene = scene
         self.particles = []
 
+    def draw_dynamic_hazards(self, surface, current_turn, camera_offset_x=0, camera_offset_y=0):
+        pass
+
     def spawn_particles(self, grid_x, grid_y, color):
         cx = grid_x * self.scene.tile_size + self.scene.tile_size // 2
         cy = grid_y * self.scene.tile_size + self.scene.tile_size // 2
@@ -79,6 +82,9 @@ class GameRenderer:
                     pygame.draw.line(fog_surf, (100, 105, 115, 100), (0, 10), (scene.tile_size, 15), 2)
                     pygame.draw.line(fog_surf, (100, 105, 115, 100), (0, 25), (scene.tile_size, 20), 2)
                     world_surface.blit(fog_surf, (c * scene.tile_size, r * scene.tile_size))
+
+        current_turn = max(0, len(scene.sim_manager.path) - 1)
+        self.draw_dynamic_hazards(world_surface, current_turn)
 
         if scene.phase_manager.state in ["EXECUTING", "MOVING", "PAUSED", "REWINDING"]:
             scene.sim_manager.draw(world_surface)

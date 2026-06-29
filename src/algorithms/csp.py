@@ -1,195 +1,286 @@
-"""Constraint Satisfaction Problem (CSP) algorithms for minigames."""
-import random
+"""
+File: src/algorithms/csp.py
+Mô tả: Module chứa các thuật toán Constraint Satisfaction Problem (CSP) dạng Generator.
+"""
+from collections import deque
+from .common import Coordinate, Grid, iter_neighbors, validate_grid
 
-# ==========================================
-# Cấu trúc dữ liệu đại diện cho bài toán Giải mã (CSP)
-# ==========================================
-class CSP:
-    def __init__(self, variables, domains, neighbors):
-        """
-        variables: Danh sách các ô năng lượng (VD: ['A', 'B', 'C'])
-        domains: Từ điển chứa các màu có thể điền vào ô (VD: {'A': ['Đỏ', 'Xanh', 'Vàng'], ...})
-        neighbors: Từ điển chứa các ô kề nhau, không được trùng màu (VD: {'A': ['B', 'C'], ...})
-        """
-        self.variables = variables
-        self.domains = domains
-        self.neighbors = neighbors
-
-    def is_consistent(self, var, value, assignment):
-        """Kiểm tra xem nếu điền 'value' vào 'var' thì có bị trùng với hàng xóm không."""
-        for neighbor in self.neighbors.get(var, []):
-            if neighbor in assignment and assignment[neighbor] == value:
-                return False
-        return True
-
-
-# ==========================================
-# 1. BACKTRACKING SEARCH
-# ==========================================
-class BacktrackingCSP:
-    def find_solution(self, csp):
-        # Bắt đầu với một bảng mã trống (chưa điền ô nào)
-        return self.backtrack({}, csp)
-
-    def backtrack(self, assignment, csp):
-        # Nếu đã điền đủ tất cả các ô -> Mở khóa thành công!
-        if len(assignment) == len(csp.variables):
-            return assignment
-
-        # 1. Heuristic MRV & Degree: Chọn ô khó nhằn nhất để giải quyết trước
-        var = self.select_unassigned_variable(assignment, csp)
-
-        # 2. Heuristic LCV: Chọn màu nào ít gây khó dễ cho hàng xóm nhất
-        for value in self.order_domain_values(var, assignment, csp):
-            if csp.is_consistent(var, value, assignment):
-                assignment[var] = value # Thử điền màu này
-                
-                # Đi tiếp sâu xuống các ô còn lại
-                result = self.backtrack(assignment, csp)
-                if result is not None:
-                    return result
-                
-                # BACKTRACK: Nếu đi tiếp thất bại, rút màu ra thử màu khác
-                del assignment[var] 
-                
-        return None # Thất bại
-
-    def select_unassigned_variable(self, assignment, csp):
-        """ 
-        MRV (Minimum Remaining Values): Chọn ô còn ít màu để thử nhất.
-        Nếu hòa, dùng Degree Heuristic: Chọn ô có nhiều hàng xóm chưa điền nhất.
-        """
-        unassigned = [v for v in csp.variables if v not in assignment]
+def csp_backtracking(grid: Grid, start: Coordinate, goal: Coordinate):
+    """
+    CSP - Pure Backtracking (Quay lui thuần túy).
+    Tìm đường đi thỏa mãn ràng buộc tài nguyên: max_cost và max_cpu.
+    """
+    validate_grid(grid)
+    
+    # 1. Trích xuất giới hạn tài nguyên (Fallback an toàn nếu cấu hình chưa có)
+    max_cost = getattr(grid, 'max_cost', 100)
+    max_cpu = getattr(grid, 'cpu_max', 1000)
+    
+    # Hàm helper: Lấy chi phí thực tế của ô (Nối với HazardManager/MapController)
+    def get_step_cost(pos: Coordinate) -> int:
+        return getattr(grid, 'get_cost', lambda p: 1)(pos)
         
-        def mrv_degree_key(var):
-            # Số màu còn hợp lệ (MRV)
-            valid_values = sum(1 for val in csp.domains[var] if csp.is_consistent(var, val, assignment))
-            # Số hàng xóm chưa điền (Degree - Đảo dấu âm để sort ưu tiên số lớn)
-            unassigned_neighbors = -sum(1 for n in csp.neighbors[var] if n not in assignment)
-            return (valid_values, unassigned_neighbors)
+    def get_step_cpu(pos: Coordinate) -> int:
+        # Ví dụ: Sương mù có thể trả về 5 thay vì 1
+        return getattr(grid, 'get_cpu', lambda p: 1)(pos)
 
-        # Trả về biến có giá trị (MRV nhỏ nhất, Degree lớn nhất)
-        return min(unassigned, key=mrv_degree_key)
+    # 2. State cho CSP: (current_node, path_to_node, current_cost, current_cpu)
+    stack = [(start, [start], 0, 0)]
+    
+    # visited toàn cục chỉ dùng để tô màu trên UI, KHÔNG dùng để khóa logic rẽ nhánh
+    visited = set()
+    
+    # Bộ đếm hiển thị trên UI Dashboard
+    metrics = {
+        'cpu': 0, 
+        'ram': 0, 
+        'cost': 0, 
+        'backtracks': 0
+    }
+    
+    previous_path_len = 0
 
-    def order_domain_values(self, var, assignment, csp):
-        """
-        LCV (Least Constraining Value): Sắp xếp các màu. 
-        Màu nào ít làm mất đi sự lựa chọn của hàng xóm sẽ được thử trước.
-        """
-        def count_conflicts(value):
-            conflicts = 0
-            for neighbor in csp.neighbors[var]:
-                if neighbor not in assignment and value in csp.domains[neighbor]:
-                    conflicts += 1
-            return conflicts
-
-        # Lọc các màu hợp lệ và sắp xếp theo số lượng xung đột từ thấp đến cao
-        valid_values = [val for val in csp.domains[var] if csp.is_consistent(var, val, assignment)]
-        return sorted(valid_values, key=count_conflicts)
-
-
-# ==========================================
-# 2. AC-3 (Arc Consistency 3 - Lan truyền Ràng buộc)
-# ==========================================
-class AC3:
-    def preprocess(self, csp):
-        # Tạo hàng đợi chứa tất cả các "cung" (cặp ô kề nhau)
-        queue = [(xi, xj) for xi in csp.variables for xj in csp.neighbors[xi]]
+    while stack:
+        current, path, current_cost, current_cpu = stack.pop()
         
-        while queue:
-            xi, xj = queue.pop(0)
+        # 3. Tính toán RAM: Dựa trên độ sâu của Call Stack giả lập và Frontier
+        current_ram = len(stack) + len(path)
+        metrics['ram'] = max(metrics.get('ram', 0), current_ram)
+        
+        # 4. Bắt sự kiện Quay lui (Backtracking)
+        # Nếu path hiện tại thu ngắn lại hoặc bằng path cũ -> thuật toán vừa rẽ sang nhánh khác
+        if len(path) <= previous_path_len:
+            metrics['backtracks'] += 1
+            metrics['cpu'] += 5  # Phạt nặng CPU cho mỗi lần quay lui
             
-            # Nếu tập màu của xi bị thu hẹp
-            if self.revise(csp, xi, xj):
-                if not csp.domains[xi]:
-                    return False # Bị thu hẹp đến mức ô xi không còn màu nào -> Game Over
+        previous_path_len = len(path)
+        
+        # Cập nhật thông số tiêu dùng
+        metrics['cost'] = current_cost
+        metrics['cpu'] += 1  # Base CPU để xử lý node hiện tại
+
+        visited.add(current)
+
+        # 5. Goal Test
+        if current == goal:
+            # Yield trạng thái cuối cùng với Path hoàn chỉnh (cùng format với BFS/DFS)
+            frontier_nodes = [s[0] for s in stack]
+            yield current, visited.copy(), frontier_nodes, path, metrics
+            break
+
+        # 6. Mở rộng lân cận (Expand & Check Constraints)
+        neighbors = list(iter_neighbors(grid, current))
+        # Đảo ngược lân cận để giữ thứ tự rẽ nhánh chuẩn của DFS/Stack
+        for neighbor in reversed(neighbors):
+            
+            # Ràng buộc 1: Chống chu trình cục bộ (không đâm đầu vào đường vừa đi)
+            if neighbor not in path:
+                next_cost = current_cost + get_step_cost(neighbor)
+                next_cpu = current_cpu + get_step_cpu(neighbor)
                 
-                # Lan truyền ngược lại cho các hàng xóm của xi (trừ xj)
-                for xk in csp.neighbors[xi]:
-                    if xk != xj:
-                        queue.append((xk, xi))
-        return True # Xử lý thành công, domains đã được làm sạch
+                # Ràng buộc 2: Forward Check tài nguyên đơn giản (đủ sức khỏe mới bước)
+                if next_cost <= max_cost and next_cpu <= max_cpu:
+                    stack.append((neighbor, path + [neighbor], next_cost, next_cpu))
 
-    def revise(self, csp, xi, xj):
-        """Xóa các màu của xi nếu không có màu nào của xj tương thích với nó."""
-        revised = False
-        for x_value in csp.domains[xi][:]:
-            # Có bất kỳ màu y nào của xj khác với màu x không?
-            conflict = True
-            for y_value in csp.domains[xj]:
-                if x_value != y_value:
-                    conflict = False
-                    break
-            
-            if conflict:
-                csp.domains[xi].remove(x_value) # Gạch bỏ màu vô lý
-                revised = True
-        return revised
+        # 7. Yield frame hiện tại cho SimulationManager vẽ
+        frontier_nodes = [s[0] for s in stack]
+        yield current, visited.copy(), frontier_nodes, None, metrics
+# (Tiếp nối phía dưới hàm csp_backtracking trong file csp.py)
 
+def csp_forward_checking(grid: Grid, start: Coordinate, goal: Coordinate):
+    """
+    CSP - Forward Checking (Nhìn trước 1 bước).
+    Cắt tỉa (prune) nhánh ngay lập tức nếu bước tiếp theo dẫn vào ngõ cụt 
+    (không còn ô lân cận nào hợp lệ hoặc cạn kiệt tài nguyên).
+    """
+    validate_grid(grid)
+    max_cost = getattr(grid, 'max_cost', 100)
+    max_cpu = getattr(grid, 'cpu_max', 1000)
+    
+    def get_step_cost(pos): return getattr(grid, 'get_cost', lambda p: 1)(pos)
+    def get_step_cpu(pos): return getattr(grid, 'get_cpu', lambda p: 1)(pos)
 
-# ==========================================
-# 3. MIN-CONFLICTS
-# ==========================================
-class MinConflicts:
-    def find_solution(self, csp, max_steps=1000):
-        # BƯỚC 1: Điền bừa ngẫu nhiên toàn bộ các ô
-        current_assignment = {var: random.choice(csp.domains[var]) for var in csp.variables}
+    stack = [(start, [start], 0, 0)]
+    visited = set()
+    metrics = {'cpu': 0, 'ram': 0, 'cost': 0, 'backtracks': 0}
+    previous_path_len = 0
 
-        for _ in range(max_steps):
-            # Tìm danh sách các ô đang bị lỗi (trùng màu với hàng xóm)
-            conflicted_vars = self.get_conflicted_vars(current_assignment, csp)
-            
-            if not conflicted_vars:
-                return current_assignment # Không còn lỗi -> Mở cửa!
+    while stack:
+        current, path, current_cost, current_cpu = stack.pop()
+        metrics['ram'] = max(metrics.get('ram', 0), len(stack) + len(path))
+        
+        if len(path) <= previous_path_len:
+            metrics['backtracks'] += 1
+            metrics['cpu'] += 5
+        previous_path_len = len(path)
+        metrics['cost'] = current_cost
+        metrics['cpu'] += 1
+        visited.add(current)
 
-            # Chọn ngẫu nhiên 1 ô đang bị lỗi
-            var = random.choice(conflicted_vars)
-            
-            # Đổi sang màu làm giảm số lượng lỗi xuống thấp nhất
-            best_value = self.minimize_conflicts_for_var(var, current_assignment, csp)
-            current_assignment[var] = best_value
+        if current == goal:
+            yield current, visited.copy(), [s[0] for s in stack], path, metrics
+            break
 
-        return None # Thất bại sau max_steps
+        neighbors = list(iter_neighbors(grid, current))
+        for neighbor in reversed(neighbors):
+            if neighbor not in path:
+                next_cost = current_cost + get_step_cost(neighbor)
+                next_cpu = current_cpu + get_step_cpu(neighbor)
+                
+                if next_cost <= max_cost and next_cpu <= max_cpu:
+                    # FORWARD CHECKING LOGIC
+                    valid_future_moves = 0
+                    if neighbor == goal:
+                        valid_future_moves = 1 # Luôn hợp lệ nếu là đích
+                    else:
+                        for future_step in iter_neighbors(grid, neighbor):
+                            if future_step not in path and future_step != current:
+                                f_cost = next_cost + get_step_cost(future_step)
+                                f_cpu = next_cpu + get_step_cpu(future_step)
+                                if f_cost <= max_cost and f_cpu <= max_cpu:
+                                    valid_future_moves += 1
+                    
+                    # Chỉ đẩy vào Stack nếu tương lai không bị kẹt cứng
+                    if valid_future_moves > 0:
+                        stack.append((neighbor, path + [neighbor], next_cost, next_cpu))
+                    else:
+                        # Nếu vào đây, thuật toán đã ngầm chặn được 1 cú Backtrack tốn kém!
+                        pass 
 
-    def get_conflicted_vars(self, assignment, csp):
-        conflicts = []
-        for var in csp.variables:
-            for neighbor in csp.neighbors[var]:
-                if assignment[var] == assignment[neighbor]:
-                    conflicts.append(var)
-                    break # Chỉ cần tính biến này bị lỗi 1 lần là đủ
-        return conflicts
-
-    def minimize_conflicts_for_var(self, var, assignment, csp):
-        """Tìm màu nào thay vào sẽ ít bị trùng với hàng xóm nhất"""
-        best_val = assignment[var]
-        min_conflicts = float('inf')
-
-        for value in csp.domains[var]:
-            conflicts = 0
-            for neighbor in csp.neighbors[var]:
-                if assignment[neighbor] == value:
-                    conflicts += 1
-            
-            if conflicts < min_conflicts:
-                min_conflicts = conflicts
-                best_val = value
-
-        return best_val
+        yield current, visited.copy(), [s[0] for s in stack], None, metrics
 
 
-# ==========================================
-# HÀM BỌC (WRAPPER FUNCTIONS)
-# ==========================================
+def csp_mrv(grid: Grid, start: Coordinate, goal: Coordinate):
+    """
+    CSP - Minimum Remaining Values (MRV).
+    Sắp xếp các hướng đi: Ưu tiên đâm vào hẻm cụt/ít lựa chọn nhất trước (Fail-first principle).
+    Giúp phát hiện ngõ cụt sớm thay vì đi vòng vèo ngoài khoảng sân rộng rồi mới quay lui.
+    """
+    validate_grid(grid)
+    max_cost = getattr(grid, 'max_cost', 100)
+    max_cpu = getattr(grid, 'cpu_max', 1000)
+    
+    def get_step_cost(pos): return getattr(grid, 'get_cost', lambda p: 1)(pos)
+    def get_step_cpu(pos): return getattr(grid, 'get_cpu', lambda p: 1)(pos)
 
-def backtracking_search(csp, *args, **kwargs):
-    solver = BacktrackingCSP()
-    return solver.find_solution(csp)
+    stack = [(start, [start], 0, 0)]
+    visited = set()
+    metrics = {'cpu': 0, 'ram': 0, 'cost': 0, 'backtracks': 0}
+    previous_path_len = 0
 
-def ac3_preprocess(csp, *args, **kwargs):
-    solver = AC3()
-    return solver.preprocess(csp)
+    while stack:
+        current, path, current_cost, current_cpu = stack.pop()
+        metrics['ram'] = max(metrics.get('ram', 0), len(stack) + len(path))
+        
+        if len(path) <= previous_path_len:
+            metrics['backtracks'] += 1
+            metrics['cpu'] += 5
+        previous_path_len = len(path)
+        metrics['cost'] = current_cost
+        metrics['cpu'] += 1
+        visited.add(current)
 
-def min_conflicts_search(csp, *args, **kwargs):
-    solver = MinConflicts()
-    return solver.find_solution(csp)
+        if current == goal:
+            yield current, visited.copy(), [s[0] for s in stack], path, metrics
+            break
+
+        valid_neighbors = []
+        for neighbor in iter_neighbors(grid, current):
+            if neighbor not in path:
+                next_cost = current_cost + get_step_cost(neighbor)
+                next_cpu = current_cpu + get_step_cpu(neighbor)
+                
+                if next_cost <= max_cost and next_cpu <= max_cpu:
+                    # Đếm số lựa chọn của bước kế tiếp
+                    future_options = 0
+                    for f_step in iter_neighbors(grid, neighbor):
+                        if f_step not in path and f_step != current:
+                            future_options += 1
+                    valid_neighbors.append((neighbor, next_cost, next_cpu, future_options))
+
+        # LOGIC MRV:
+        # Stack pop phần tử cuối ra duyệt trước.
+        # Muốn duyệt node có ÍT options nhất (MRV) -> Node đó phải ở CUỐI stack.
+        # Do đó ta sort danh sách valid_neighbors giảm dần (reverse=True).
+        valid_neighbors.sort(key=lambda x: x[3], reverse=True)
+
+        for n, n_cost, n_cpu, _ in valid_neighbors:
+            stack.append((n, path + [n], n_cost, n_cpu))
+
+        yield current, visited.copy(), [s[0] for s in stack], None, metrics
+
+
+def csp_mrv_lcv_fc(grid: Grid, start: Coordinate, goal: Coordinate):
+    """
+    CSP - Bản hoàn thiện: MRV + LCV + Forward Checking.
+    - Dùng Forward Checking gạch bỏ các hướng chắc chắn chết (0 lựa chọn tương lai).
+    - Dùng LCV ưu tiên hướng về đích nhanh nhất (ưu tiên khoảng cách Manhattan).
+    - Dùng MRV để giải quyết va chạm nếu các hướng bằng điểm nhau.
+    """
+    validate_grid(grid)
+    max_cost = getattr(grid, 'max_cost', 100)
+    max_cpu = getattr(grid, 'cpu_max', 1000)
+    
+    def get_step_cost(pos): return getattr(grid, 'get_cost', lambda p: 1)(pos)
+    def get_step_cpu(pos): return getattr(grid, 'get_cpu', lambda p: 1)(pos)
+    def manhattan(p1, p2): return abs(p1.x - p2.x) + abs(p1.y - p2.y)
+
+    stack = [(start, [start], 0, 0)]
+    visited = set()
+    metrics = {'cpu': 0, 'ram': 0, 'cost': 0, 'backtracks': 0}
+    previous_path_len = 0
+
+    while stack:
+        current, path, current_cost, current_cpu = stack.pop()
+        metrics['ram'] = max(metrics.get('ram', 0), len(stack) + len(path))
+        
+        if len(path) <= previous_path_len:
+            metrics['backtracks'] += 1
+            metrics['cpu'] += 5
+        previous_path_len = len(path)
+        metrics['cost'] = current_cost
+        metrics['cpu'] += 1
+        visited.add(current)
+
+        if current == goal:
+            yield current, visited.copy(), [s[0] for s in stack], path, metrics
+            break
+
+        scored_neighbors = []
+        for neighbor in iter_neighbors(grid, current):
+            if neighbor not in path:
+                next_cost = current_cost + get_step_cost(neighbor)
+                next_cpu = current_cpu + get_step_cpu(neighbor)
+                
+                if next_cost <= max_cost and next_cpu <= max_cpu:
+                    valid_future_moves = 0
+                    if neighbor == goal:
+                        valid_future_moves = 999 # Ưu tiên tuyệt đối
+                    else:
+                        for future_step in iter_neighbors(grid, neighbor):
+                            if future_step not in path and future_step != current:
+                                f_cost = next_cost + get_step_cost(future_step)
+                                f_cpu = next_cpu + get_step_cpu(future_step)
+                                if f_cost <= max_cost and f_cpu <= max_cpu:
+                                    valid_future_moves += 1
+                    
+                    # Forward Checking: Loại bỏ ngõ cụt
+                    if valid_future_moves > 0:
+                        dist_to_goal = manhattan(neighbor, goal)
+                        scored_neighbors.append((neighbor, next_cost, next_cpu, valid_future_moves, dist_to_goal))
+
+        # LOGIC KẾT HỢP (Sắp xếp trước khi push vào Stack):
+        # Do stack LIFO, phần tử ưu tiên cao nhất phải nằm CÙNG (cuối mảng).
+        # Ưu tiên 1: LCV (Khoảng cách Manhattan NHỎ NHẤT) -> Sort giảm dần.
+        # Ưu tiên 2: MRV (Số lựa chọn ÍT NHẤT) -> Sort tăng dần.
+        # Hàm sort của Python là stable, ta sort theo tiêu chí phụ trước, chính sau.
+        
+        # 1. Sort theo MRV (tăng dần, để ít lựa chọn nằm cuối)
+        scored_neighbors.sort(key=lambda x: x[3])
+        # 2. Sort theo LCV khoảng cách (giảm dần, để khoảng cách ngắn nằm cuối)
+        scored_neighbors.sort(key=lambda x: x[4], reverse=True)
+
+        for n, n_cost, n_cpu, _, _ in scored_neighbors:
+            stack.append((n, path + [n], n_cost, n_cpu))
+
+        yield current, visited.copy(), [s[0] for s in stack], None, metrics

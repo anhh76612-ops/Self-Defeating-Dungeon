@@ -9,7 +9,7 @@ class UITheme:
     @classmethod
     def init_fonts(cls):
         # Header (Tiêu đề): Dùng font sắc nét kiểu Valorant (Tạm dùng Arial/Impact, bạn có thể thay bằng font TTF thật)
-        cls.FONT_HEADER = pygame.font.SysFont("impact", 28)
+        cls.FONT_HEADER = pygame.font.SysFont("consolas", 28)
         # Text thông thường (Thông số, Log): Dùng Consolas
         cls.FONT_TEXT = pygame.font.SysFont("consolas", 18)
         cls.FONT_SMALL = pygame.font.SysFont("consolas", 14)

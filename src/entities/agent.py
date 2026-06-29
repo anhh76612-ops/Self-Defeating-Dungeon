@@ -34,6 +34,9 @@ class Agent:
 
         self.state = "idle"
         self.is_dead = False
+        self.is_waiting = False
+        self.wait_timer = 0.0
+        self.wait_duration = 0.25
 
         # [MỚI]: Cờ kiểm soát trạng thái trượt băng
         self.is_slipping = False
@@ -44,6 +47,8 @@ class Agent:
         self.is_resurrecting = False
         self.resurrect_timer = 0.0
         self.rollback_pos = None
+        self.is_waiting = False
+        self.wait_timer = 0.0
 
         if isinstance(sprite_config, str):
             config = {
@@ -121,6 +126,8 @@ class Agent:
         self.current_frame = 0.0
         self.is_slipping = False
         self.just_finished_slip = False
+        self.is_waiting = False
+        self.wait_timer = 0.0
         if not self.is_dead and not self.is_resurrecting:
             self.state = "idle"
 
@@ -133,6 +140,8 @@ class Agent:
         self.is_teleporting = False
         self.is_slipping = False
         self.is_resurrecting = False
+        self.is_waiting = False
+        self.wait_timer = 0.0
 
     def trigger_slip(self, target_pos):
         self.path = [target_pos]
@@ -142,6 +151,8 @@ class Agent:
         self.just_finished_slip = False
         self.state = "hurt"
         self.is_teleporting = False
+        self.is_waiting = False
+        self.wait_timer = 0.0
 
         # Xác định hướng văng để xoay mặt Hero
         dx = target_pos[0] - self.grid_pos[0]
@@ -159,6 +170,8 @@ class Agent:
         self.target_grid_pos = None
         self.is_slipping = False
         self.is_teleporting = False # Tắt teleport để không bị giật vị trí
+        self.is_waiting = False
+        self.wait_timer = 0.0
 
         # Chuyển sang animation ngã gục
         self.state = "death"
@@ -175,6 +188,14 @@ class Agent:
             return
 
         actual_speed = self.speed * speed_multiplier
+
+        if self.is_waiting:
+            self.wait_timer -= time_delta * speed_multiplier
+            if self.wait_timer <= 0:
+                self.is_waiting = False
+            self.state = "idle"
+            self._animate(speed_multiplier)
+            return
 
         # [LOGIC MỚI]: Ưu tiên xử lý Hồi sinh (Chặn mọi hành động khác)
         if self.is_resurrecting:
@@ -214,6 +235,11 @@ class Agent:
 
         if not self.is_moving and self.path:
             next_step = self.path.pop(0)
+
+            if next_step == tuple(self.grid_pos):
+                self._start_wait()
+                self._animate(speed_multiplier)
+                return
 
             target_pixel_x = next_step[0] * self.tile_size
             target_pixel_y = next_step[1] * self.tile_size
@@ -280,6 +306,9 @@ class Agent:
                             self.is_teleporting = True
                             self.teleport_timer = self.teleport_delay
                             self.pending_teleport_target = next_step
+                        elif next_step == tuple(self.grid_pos):
+                            self._start_wait()
+                            self.target_grid_pos = None
                         else:
                             self.target_grid_pos = next_step
 
@@ -304,6 +333,13 @@ class Agent:
 
         self._animate(speed_multiplier)
 
+    def _start_wait(self):
+        self.is_waiting = True
+        self.wait_timer = self.wait_duration
+        self.is_moving = False
+        self.target_grid_pos = None
+        self.state = "idle"
+
     def _animate(self, speed_multiplier: float):
         current_anim_list = self.animations[self.state][self.direction]
         self.current_frame += self.animation_speed * speed_multiplier
@@ -323,4 +359,7 @@ class Agent:
 
         rect = self.image.get_rect(center=(center_x, center_y))
         rect.y -= 8
+        if self.is_waiting:
+            bob_offset = int(math.sin(pygame.time.get_ticks() * 0.012) * 3)
+            rect.y += bob_offset
         surface.blit(self.image, rect)

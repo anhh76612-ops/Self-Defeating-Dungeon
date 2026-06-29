@@ -4,6 +4,7 @@
 * Cập nhật: Thêm nhận diện Bẫy Tử Thần (Trap - ID: 99).
 """
 from collections import deque
+import math
 
 class MapController:
     def __init__(self, raw_layers_data: dict, layer_names: list, raw_objects: list,
@@ -26,6 +27,7 @@ class MapController:
 
         self.start_points = []
         self.goal_point = None
+        self.dynamic_hazards = []
 
         self._build_expanded_grids(raw_layers_data, original_width, original_height)
         self._translate_objects(raw_objects, tile_size)
@@ -89,6 +91,69 @@ class MapController:
                 self.start_points.append((grid_x, grid_y))
             elif name == 'goal':
                 self.goal_point = (grid_x, grid_y)
+            elif self._is_laser_object(obj):
+                laser_dict = self._build_laser_hazard(obj, tile_size)
+
+    def _is_laser_object(self, obj: dict) -> bool:
+        properties = obj.get("properties", {})
+        object_type = str(properties.get("type", "")).strip().lower()
+        group_name = str(obj.get("object_group", "")).strip().lower()
+        object_name = str(obj.get("name", "")).strip().lower()
+
+        return (
+            object_type in {"laser", "lazer"} or
+            "laser" in group_name or "lazer" in group_name or
+            "laser" in object_name or "lazer" in object_name
+        )
+
+    def _build_laser_hazard(self, obj: dict, tile_size: int) -> dict:
+        epsilon = 0.001
+        x = float(obj.get("x", 0))
+        y = float(obj.get("y", 0))
+        width = max(float(obj.get("width", 0)), 1.0)
+        height = max(float(obj.get("height", 0)), 1.0)
+
+        min_col = int(math.floor(x / tile_size)) + 1
+        max_col = int(math.floor((x + width - epsilon) / tile_size)) + 1
+        min_row = int(math.floor(y / tile_size)) + 1
+        max_row = int(math.floor((y + height - epsilon) / tile_size)) + 1
+
+        min_col = max(1, min(self.width - 2, min_col))
+        max_col = max(1, min(self.width - 2, max_col))
+        min_row = max(1, min(self.height - 2, min_row))
+        max_row = max(1, min(self.height - 2, max_row))
+
+        if min_col > max_col:
+            min_col, max_col = max_col, min_col
+        if min_row > max_row:
+            min_row, max_row = max_row, min_row
+
+        collision_min_row = min_row
+        collision_max_row = max_row
+        collision_min_col = min_col
+        collision_max_col = max_col
+
+        if (max_row - min_row) >= (max_col - min_col):
+            center_col = (min_col + max_col) // 2
+            collision_min_col = center_col
+            collision_max_col = center_col
+        else:
+            center_row = (min_row + max_row) // 2
+            collision_min_row = center_row
+            collision_max_row = center_row
+
+        return {
+            "type": "laser",
+            "active_on_even": bool(obj.get("properties", {}).get("active_on_even", True)),
+            "min_row": min_row,
+            "max_row": max_row,
+            "min_col": min_col,
+            "max_col": max_col,
+            "collision_min_row": collision_min_row,
+            "collision_max_row": collision_max_row,
+            "collision_min_col": collision_min_col,
+            "collision_max_col": collision_max_col,
+        }
 
     def is_walkable(self, x: int, y: int) -> bool:
         if x < 0 or x >= self.width or y < 0 or y >= self.height: return False
@@ -106,7 +171,7 @@ class MapController:
             if (cx, cy) == goal_pos:
                 return True
 
-            for dx, dy in [(0, -1), (1, 0), (0, 1), (-1, 0)]:
+            for dx, dy in [(0, -1), (1, 0), (0, 1), (-1, 0), (0,0)]:
                 nx, ny = cx + dx, cy + dy
                 if 0 <= nx < self.width and 0 <= ny < self.height:
                     if self.collision_grid[ny][nx] != 1 and (nx, ny) not in visited:

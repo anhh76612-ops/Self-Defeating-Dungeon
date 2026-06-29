@@ -24,10 +24,10 @@ class LevelManager:
                 try:
                     data = json.load(f)
                     # Ép hệ thống luôn lấy mức lớn nhất giữa file save và 3
-                    return max(data.get("unlocked_level", 1), 3)
+                    return max(data.get("unlocked_level", 1), 6)
                 except:
-                    return 3
-        return 3
+                    return 6
+        return 6
 
     def unlock_next_level(self):
         if self.current_level >= self.unlocked_level and self.current_level < self.max_levels:

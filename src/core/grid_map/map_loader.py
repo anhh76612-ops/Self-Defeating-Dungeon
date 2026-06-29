@@ -68,12 +68,31 @@ class MapLoader:
         if self.root is None: return
 
         for obj_group in self.root.findall('objectgroup'):
+            group_name = obj_group.attrib.get('name', '')
             for obj in obj_group.findall('object'):
+                properties = {}
+                properties_node = obj.find('properties')
+                if properties_node is not None:
+                    for prop in properties_node.findall('property'):
+                        prop_name = prop.attrib.get('name')
+                        if not prop_name:
+                            continue
+
+                        raw_value = prop.attrib.get('value', prop.text or '')
+                        if prop.attrib.get('type') == 'bool':
+                            properties[prop_name] = str(raw_value).lower() == 'true'
+                        else:
+                            properties[prop_name] = raw_value
+
                 obj_data = {
                     "name": obj.attrib.get('name', 'Unknown'),
+                    "object_group": group_name,
                     # Ép kiểu float vì tọa độ Tiled có thể mang số thập phân
                     "x": float(obj.attrib.get('x', 0)),
-                    "y": float(obj.attrib.get('y', 0))
+                    "y": float(obj.attrib.get('y', 0)),
+                    "width": float(obj.attrib.get('width', 0)),
+                    "height": float(obj.attrib.get('height', 0)),
+                    "properties": properties
                 }
                 self.objects.append(obj_data)
 

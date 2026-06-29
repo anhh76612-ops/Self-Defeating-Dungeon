@@ -4,6 +4,7 @@
 * Cập nhật mới nhất: Thêm cơ chế Pause thuật toán khi Hero đang trong trạng thái is_dead hoặc is_resurrecting.
 """
 import pygame
+import inspect
 
 class SimulationManager:
     def __init__(self, tile_size):
@@ -27,9 +28,18 @@ class SimulationManager:
         self.surf_path = pygame.Surface((self.tile_size, self.tile_size), pygame.SRCALPHA)
         self.surf_path.fill((155, 89, 182, 180))
 
-    def start(self, algo_func, grid, start_node, goal_node):
+    def start(self, algo_func, grid, start_node, goal_node, **kwargs):
         self.grid = grid
-        self.algo_gen = algo_func(grid, start_node, goal_node)
+        signature = inspect.signature(algo_func)
+        accepts_kwargs = any(
+            param.kind == inspect.Parameter.VAR_KEYWORD
+            for param in signature.parameters.values()
+        )
+        supported_kwargs = kwargs if accepts_kwargs else {
+            key: value for key, value in kwargs.items()
+            if key in signature.parameters
+        }
+        self.algo_gen = algo_func(grid, start_node, goal_node, **supported_kwargs)
         self.current = None
         self.visited.clear()
         self.frontier.clear()
@@ -65,16 +75,23 @@ class SimulationManager:
             self.history = [(c, r) for r, c in visited_rc]
             new_visited_xy = set(self.history)
 
+           # ... [Bên trong hàm step() của SimulationManager] ...
+            
             # 2. Phép trừ an toàn: Lọc ra chính xác những ô MỚI được quét trong Frame này
             added_nodes = new_visited_xy - self.visited
 
-            # 3. Cộng điểm CPU
-            for x, y in added_nodes:
-                if self.grid and 0 <= y < len(self.grid) and 0 <= x < len(self.grid[0]):
-                    if self.grid[y][x] == 4:
-                        self.cpu_usage += 5 # Quét vào sương mù tốn 5 Trí lực
-                    else:
-                        self.cpu_usage += 1 # Bình thường tốn 1 Trí lực
+            # 3. Cộng điểm CPU (ĐÃ SỬA: Ưu tiên metrics từ thuật toán)
+            if "cpu" in self.metrics:
+                # Dành cho các hệ thuật toán như CSP có trả về lượng CPU tính toán sẵn
+                self.cpu_usage = self.metrics["cpu"]
+            else:
+                # Fallback: Logic cũ cho BFS/DFS không có bộ đếm CPU nội bộ
+                for x, y in added_nodes:
+                    if self.grid and 0 <= y < len(self.grid) and 0 <= x < len(self.grid[0]):
+                        if self.grid[y][x] == 4:
+                            self.cpu_usage += 5 # Quét vào sương mù tốn 5 Trí lực
+                        else:
+                            self.cpu_usage += 1 # Bình thường tốn 1 Trí lực
 
             # 4. Lưu trạng thái
             self.visited = new_visited_xy

@@ -91,7 +91,13 @@ class GameScene(BaseScene):
         self.hero.reset_movement()
 
         algo_func = get_algorithm(self.dashboard.selected_algo)
-        self.sim_manager.start(algo_func, self.game_map.grid, (self.hero.grid_pos[1], self.hero.grid_pos[0]), (self.goal_pos[1], self.goal_pos[0]))
+        self.sim_manager.start(
+            algo_func,
+            self.game_map.grid,
+            (self.hero.grid_pos[1], self.hero.grid_pos[0]),
+            (self.goal_pos[1], self.goal_pos[0]),
+            dynamic_hazards=getattr(self.game_map, "dynamic_hazards", [])
+        )
 
     def _reset_board_for_retry(self):
         self.hero.hard_reset(self.start_spawn[0], self.start_spawn[1])

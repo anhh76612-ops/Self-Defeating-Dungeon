@@ -158,6 +158,8 @@ class Dashboard:
             # [MỚI]: Chỉ cập nhật dữ liệu thanh Thể lực nếu ở Level 2 trở lên
             if self.level_manager.current_level >= 2:
                 self.cost_bar.update_value(game_stats.get("cost", 0), game_stats.get("cost_max", 100))
+            # [MỚI]: Lưu lại số lần quay lui
+            self.current_backtracks = game_stats.get("backtracks", 0)
 
     def _draw_glass_panel(self, surface, rect, palette):
         glass = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
@@ -197,9 +199,17 @@ class Dashboard:
             self.ram_bar.draw(surface, palette, UITheme.FONT_SMALL)
             self.cpu_bar.draw(surface, palette, UITheme.FONT_SMALL)
 
-            # [MỚI]: Vẽ thanh Thể Lực nếu ở Level 2 trở lên
+          # ... [Bên trong hàm draw() của Dashboard, phần HERO PHASE] ...
             if self.level_manager.current_level >= 2:
                 self.cost_bar.draw(surface, palette, UITheme.FONT_SMALL)
+
+            # [MỚI]: Hiển thị cảnh báo Quay lui (Backtracks)
+            backtracks = getattr(self, 'current_backtracks', 0)
+            if backtracks > 0:
+                # Chớp đỏ nhẹ nếu số lượng lớn
+                color = (255, 80, 80) if backtracks > 10 else palette["text_normal"]
+                bt_txt = UITheme.FONT_SMALL.render(f"⚠ Quay lui (Backtracks): {backtracks}", True, color)
+                surface.blit(bt_txt, (self.right_panel_rect.x + 25, self.cost_bar.rect.bottom + 20))
 
         elif self.current_phase == "BOSS":
             header_txt = UITheme.FONT_HEADER.render("ARCHITECT TOOLS", True, palette["text_header"])
@@ -215,6 +225,7 @@ class Dashboard:
 
             hint_txt = UITheme.FONT_SMALL.render("*Click chuột trái lên Map để đặt", True, palette["text_normal"])
             surface.blit(hint_txt, (self.right_panel_rect.x + 25, trap_rect.bottom + 10))
+        
 
         # --- BOTTOM BAR NÚT BẤM (GIỮ NGUYÊN) ---
         pygame.draw.rect(surface, palette["btn_bg"], self.btn_main, border_radius=8)

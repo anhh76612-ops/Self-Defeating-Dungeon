@@ -6,6 +6,7 @@ from src.algorithms.uninformed import bfs_generator, dfs_generator
 from src.algorithms.informed import astar_generator, greedy_generator, bidirectional_generator, idastar_generator
 from src.algorithms.local_search import hill_climbing, local_beam_search, simulated_annealing
 from src.algorithms.dynamic_env import lrta_star_generator, and_or_generator
+from src.algorithms.csp import csp_backtracking, csp_forward_checking, csp_mrv, csp_mrv_lcv_fc
 
 ALGORITHM_REGISTRY = {
     # LEVEL 1: Uninformed Search
@@ -25,7 +26,13 @@ ALGORITHM_REGISTRY = {
 
     #lv4: dynamic_env
     "LRTA_STAR": lrta_star_generator,
-    "AND_OR": and_or_generator
+    "AND_OR": and_or_generator,
+    
+    #lv6: csp
+    "Pure Backtracking": csp_backtracking,
+    "Forward Checking": csp_forward_checking,
+    "MRV (Heuristic)": csp_mrv,
+    "FC + MRV + LCV": csp_mrv_lcv_fc,
 }
 
 def get_algorithm(name: str):

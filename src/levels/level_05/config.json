@@ -1,0 +1,27 @@
+{
+  "id": 5,
+  "name": "LEVEL 5: DEATH TRAP",
+  "desc": "Bản đồ bẫy tử thần",
+  "algorithms": [
+    "LRTA_STAR",
+    "AND_OR",
+    "BFS",
+    "DFS",
+    "ASTAR",
+    "GREEDY",
+    "SIMULATED_ANNEALING",
+    "LOCAL_BEAM"
+  ],
+  "unlocked_traps": ["WALL", "MUD", "ICE", "TRAP"],
+  "max_rounds": 3,
+  "retries": 1,
+  "ram_max": 250,
+  "cpu_max": 450,
+  "max_cost": 120,
+  "maps": [
+    {
+      "name": "Death Trap",
+      "file": "assets/maps/dungeon_map_5.tmx"
+    }
+  ]
+}
