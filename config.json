@@ -1,0 +1,13 @@
+{
+    "id": 5,
+    "name": "LEVEL 5: Tô Màu Mở Đường (CSP)",
+    "desc": "Tô màu đồ thị với 4 màu: Đỏ, Xanh, Vàng, Tím sao cho không có 2 ô kề nhau cùng màu. Khóa chết màu bằng Boss.",
+    "algorithms": ["BACKTRACKING_SEARCH", "AC3", "MIN_CONFLICTS"],
+    "unlocked_traps": ["RED_PAINT", "BLUE_PAINT", "YELLOW_PAINT", "PURPLE_PAINT"],
+    "max_rounds": 1,
+    "retries": 1,
+    "ram_max": 2000,
+    "cpu_max": 5000,
+    "max_cost": 9999,
+    "map_file": "assets/maps/dungeon_map_5.tmx"
+}
